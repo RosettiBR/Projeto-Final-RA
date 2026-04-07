@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Motor AR - Aula de Mecânica</title>
+    
+    <script src="https://aframe.io/releases/1.3.0/aframe.min.js"></script>
+    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v6.1.1/dist/aframe-extras.min.js"></script>
+    <script src="https://raw.githack.com/fcor/arjs-gestures/master/dist/gestures.js"></script>
+
+    <style>
+        /* Reset Básico */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        body { overflow: hidden; background-color: #2b3240; }
+
+        /* CAMADA DE INTERFACE */
+        #ui-layer { position: fixed;
+             top: 0;
+             left: 0; 
+             width: 100vw; 
+             height: 100vh; 
+             z-index: 999; 
+             pointer-events: none; 
+            }
+
+        /*  TELA INICIAL  */
+        #landing-page { position: absolute; 
+            width: 100%; 
+            height: 100%; 
+            background-color: #2f3645; 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: center; 
+            align-items: center; 
+            color: white; 
+            pointer-events: auto; 
+            transition: opacity 0.5s ease; 
+        }
+        #landing-page h1 { font-size: 2.5rem; 
+            text-align: center; 
+            line-height: 1.2; 
+            margin-bottom: 4rem; 
+        }
+        #landing-page p { font-size: 1rem; 
+            color: #b0b8c4; 
+            text-align: center; 
+            max-width: 80%; 
+            margin-bottom: 5px; 
+        }
+        .bons-estudos { font-size: 1.1rem; 
+            font-weight: bold; 
+            color: #fff !important; 
+            margin-bottom: 30px !important; 
+        }
+        
+        .btn-start { background-color: #f26b34; 
+            color: white; 
+            border: none; 
+            padding: 12px 35px; 
+            font-size: 1.2rem; 
+            font-weight: bold; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2); 
+            transition: all 0.1s ease; 
+            display: none; 
+        }
+        .btn-start:active { transform: scale(0.95); 
+            background-color: #ff7f4d; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2); 
+        }
+
+        /*  TELA DE CARREGAMENTO */
+        #loading-screen { display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            margin-top: 20px; 
+        }
+        .progress-bar-container { width: 250px; 
+            height: 10px; 
+            background-color: #1c212b; 
+            border-radius: 5px; 
+            overflow: hidden; 
+            margin-top: 10px; 
+        }
+        .progress-bar { width: 0%; 
+            height: 100%; 
+            background-color: #f26b34; 
+            transition: width 0.3s; 
+        }
+
+        /*  INTERFACE AR */
+        #ar-interface { display: none; 
+            width: 100%; 
+            height: 100%; 
+            pointer-events: none; 
+        }
+        #info-panel { position: absolute; 
+            top: 20px; 
+            left: 50%; 
+            transform: translateX(-50%); 
+            background-color: #242e30; 
+            color: white; padding: 20px; 
+            border-radius: 8px; 
+            text-align: center; 
+            width: 90%; 
+            max-width: 450px; 
+            pointer-events: auto; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        #info-panel h2 { font-size: 1.3rem; margin-bottom: 8px; }
+        #info-panel p { font-size: 0.95rem; color: #cfd6d6; line-height: 1.4; }
+
+        /* Menu Lateral FAB */
+        .fab-container { position: absolute; 
+            bottom: 110px; 
+            right: 20px; 
+            display: flex; 
+            flex-direction: column-reverse; 
+            align-items: center; 
+            gap: 15px; 
+            pointer-events: auto; 
+            z-index:1000; 
+        }
+        .fab-btn { width: 60px; 
+            height: 60px; 
+            border-radius: 50%; 
+            border: none; 
+            color: white; 
+            font-size: 13px; 
+            font-weight: bold; 
+            box-shadow: 0 4px 8px rgba(0,0,0,0.4); 
+            cursor: pointer; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            text-align: center; 
+            transition: all 0.1s ease; 
+        }
+        .fab-btn:active { transform: scale(0.9); filter: brightness(1.2); }
+        .fab-main { background-color: #e54b5e; width: 70px; height: 70px; font-size: 15px; }
+        .fab-sub {
+            background-color: #312f41; 
+            /* esconder e animar */
+            opacity: 0; 
+            transform: translateY(20px) scale(0.5); /*  baixo e encolhe */
+            pointer-events: none; 
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); /*  mola  */
+        }
+
+        /* Aberto */
+        .fab-sub.open {
+            opacity: 1; 
+            transform: translateY(0) scale(1); 
+            pointer-events: auto; 
+        }
+    </style>
+</head>
+<body>
+
+    <a-scene 
+        embedded 
+        arjs="sourceType: webcam; debugUIEnabled: false;" 
+        renderer="logarithmicDepthBuffer: true; colorManagement: true;"
+        vr-mode-ui="enabled: false"
+        gesture-detector>
+        
+        <a-assets timeout="15000">
+            <a-asset-item id="asset-v8" src="v8-colored.glb"></a-asset-item>
+            <a-asset-item id="asset-single" src="single-piston-colored2.glb"></a-asset-item>
+        </a-assets>
+
+        <a-marker preset="hiro" smooth="true" smoothCount="10" smoothTolerance="0.01" smoothThreshold="5"></a-marker>
+            
+        /* iluminação */
+            <a-light type="ambient" color="#d1d5db" intensity="2.0"></a-light>
+            <a-light type="directional" color="#ffffff" intensity="2.3" position="-1 3 2"></a-light> /* Luz principal */
+            <a-light type="directional" color="#8ab4f8" intensity="1.8" position="2 2 -3"></a-light> /* Luz de fundo */ 
+            <a-light type="point" color="#ffffff" intensity="1.9" position="0 -1 1"></a-light>
+
+         /* Modelos */
+            <a-entity 
+                id="modelo-v8" 
+                gltf-model="#asset-v8" 
+                scale="2.4 2.4 2.4" 
+                position="0 0 0"
+                visible="true"
+                class="cantap"
+                gesture-handler="minScale: 0.1; maxScale: 5">
+            </a-entity>
+
+            <a-entity 
+                id="modelo-single" 
+                gltf-model="#asset-single" 
+                scale="0.4 0.4 0.4" 
+                position="0 0 0"
+                visible="false"
+                class="cantap"
+                gesture-handler="minScale: 0.1; maxScale: 5">
+            </a-entity>
+
+        </a-marker>
+
+        <a-entity camera></a-entity>
+    </a-scene>
+
+    <div id="ui-layer">
+        
+        <div id="landing-page">
+            <h1>Laboratório<br>Virtual</h1>
+            <p>Aponte a câmera para o marcador Hiro para visualizar as peças mecânicas em 3D.</p>
+            <p class="bons-estudos">Bons estudos!</p>
+            <button class="btn-start">Iniciar</button>
+            <div id="loading-screen">
+                <p>Carregando modelos 3D...</p>
+                <div class="progress-bar-container"><div class="progress-bar" id="barra"></div></div>
+            </div>
+        </div>
+
+        <div id="ar-interface">
+            <div id="info-panel">
+                <h2 id="titulo-peca">Pistão - Motor V8</h2>
+                <p id="descricao-peca">Visualize o funcionamento interno dos cilindros, do pistão e do virabrequim de um motor V8.</p>
+            </div>
+            <div class="fab-container">
+                <button class="fab-btn fab-main" id="btn-menu">MENU</button>
+                <button class="fab-btn fab-sub" id="btn-animar">Animar</button>
+                <button class="fab-btn fab-sub" id="btn-trocar">Trocar<br>Peça</button>
+                <button class="fab-btn fab-sub" id="btn-info">Info</button>
+            </div>
+        </div>
+
+    </div>
+
+<script>
+        // 1. MAPEAMENTO DE ELEMENTOS UI 
+        const btnStart = document.querySelector('.btn-start');
+        const landingPage = document.getElementById('landing-page');
+        const arInterface = document.getElementById('ar-interface');
+        
+        const btnTrocar = document.getElementById('btn-trocar');
+        const tituloPeca = document.getElementById('titulo-peca');
+        const descricaoPeca = document.getElementById('descricao-peca');
+
+        // BOTAO DE ANIMAR
+        const btnAnimar = document.getElementById('btn-animar');
+        
+        const btnInfo = document.getElementById('btn-info');
+
+        // ELEMENTOS DO MENU
+        const btnMenu = document.getElementById('btn-menu');
+        const botoesSecundarios = document.querySelectorAll('.fab-sub'); 
+        // LOADING
+        const assets = document.querySelector('a-assets');
+        const progressBar = document.getElementById('barra');
+        const loadingScreen = document.getElementById('loading-screen');
+
+        // MODELOS 3D
+        const modeloV8 = document.getElementById('modelo-v8');
+        const modeloSingle = document.getElementById('modelo-single');
+
+        // LOGICA DE CARREGAMENTO
+        let progresso = 0;
+        let intervaloLoading = setInterval(() => {
+            // AUMENTA A BARRA
+            progresso += Math.floor(Math.random() * 15) + 5; 
+            
+            // TRAVA NO 90 ATÉ O 3D TERMINAR
+            if (progresso > 90) progresso = 90; 
+            
+            progressBar.style.width = progresso + '%';
+        }, 400); // ATUALIZA
+
+        // AVISO QUE O 3D TERMINOU
+        assets.addEventListener('loaded', () => {
+            // PARA A SIMULACAO DA BARRA
+            clearInterval(intervaloLoading);
+            
+            // PREENCHE ATÉ O FINAL
+            progressBar.style.width = '100%'; 
+            
+            // ESPERA MEIO SEGUNDO
+            setTimeout(() => {
+                loadingScreen.style.display = 'none'; 
+                btnStart.style.display = 'block'; 
+            }, 600);
+        });
+
+        //  VARIÁVEL DE ESTADO
+        // TRUE = V8 ESTA NA TELA | FALSE = SINGLE PISTON ESTA NA TELA
+        let isV8Active = true; 
+        let isAnimating = false; 
+        let isMenuOpen = false; 
+        let isInfoExpanded = false; 
+
+        // INICIAR
+        btnStart.addEventListener('click', () => {
+            landingPage.style.display = 'none';
+            arInterface.style.display = 'block';
+        });
+
+        // TROCAR PEÇA
+        btnTrocar.addEventListener('click', () => {
+            // RESETA AS VARIÁVEIS
+            isInfoExpanded = false;
+            btnInfo.style.backgroundColor = "";
+            if (isV8Active) {
+                // TROCA OS MODELOS
+                modeloV8.setAttribute('visible', 'false');
+                modeloSingle.setAttribute('visible', 'true');
+                
+                // ATUALIZA OS TEXTOS DO PAINEL
+                tituloPeca.innerText = "Pistão Único";
+                descricaoPeca.innerText = "Visualize o ciclo de funcionamento e a câmara de combustão de um pistão individual.";
+                
+                // ATUALIZA O ESTADO DA MEMORIA
+                isV8Active = false;
+            } else {
+                // TROCA OS MODELOS
+                modeloV8.setAttribute('visible', 'true');
+                modeloSingle.setAttribute('visible', 'false');
+                
+                // RESETA OS TEXTOS
+                tituloPeca.innerText = "Pistão - Motor V8";
+                descricaoPeca.innerText = "Visualize o funcionamento interno dos cilindros, do pistão e do virabrequim de um motor V8.";
+                
+                // ATUALIZA O ESTADO DA MEMORIA
+                isV8Active = true;
+            }
+
+            console.log("Peça trocada! V8 Ativo? " + isV8Active);
+        });
+        
+            //  LIGA/DESLIGA ANIMAÇÃO
+        btnAnimar.addEventListener('click', () => {
+            isAnimating = !isAnimating; // INVERTE O ESTADO
+
+            if (isAnimating) {
+                // LIGA A ANIMACAO
+                modeloV8.setAttribute('animation-mixer', 'clip: All Animations; loop: repeat');
+                modeloSingle.setAttribute('animation-mixer', 'clip: Anim_3; loop: repeat');
+                
+                // MUDAR VISUAL DO BOTAO
+                btnAnimar.innerText = "Parar";
+                btnAnimar.style.backgroundColor = "#e54b5e";
+            } else {
+                // DESLIGA A ANIMACAO
+                modeloV8.removeAttribute('animation-mixer');
+                modeloSingle.removeAttribute('animation-mixer');
+                
+                // RESETAR VISUAL DO BOTAO
+                btnAnimar.innerText = "Animar";
+                btnAnimar.style.backgroundColor = "";
+            }
+        });
+        //  ABRIR/FECHAR MENU
+        btnMenu.addEventListener('click', () => {
+            isMenuOpen = !isMenuOpen; 
+
+            botoesSecundarios.forEach((botao) => {
+                botao.classList.toggle('open');
+            });
+
+            // FEEDBACK VISUAL
+            if (isMenuOpen) {
+                btnMenu.innerText = "X";
+                btnMenu.style.backgroundColor = "#242e30"; // BOTAO ESCURO
+            } else {
+                btnMenu.innerText = "MENU";
+                btnMenu.style.backgroundColor = "#e54b5e"; // COR NORMAL
+            }
+        });
+        
+        // EXIBIR INFORMAÇÕES DETALHADAS
+        btnInfo.addEventListener('click', () => {
+            isInfoExpanded = !isInfoExpanded; // INVERTE O ESTADO
+
+            if (isInfoExpanded) {
+                // TEXTO DETALHADO
+                if (isV8Active) {
+                    tituloPeca.innerText = "Mecânica V8: Conversão de Movimento";
+                    descricaoPeca.innerText = "A animação ilustra a transformação de energia. A explosão empurra o pistão linearmente. A biela conecta o pistão ao virabrequim, transformando esse movimento vertical no movimento de rotação contínua que gera o torque do veículo.";
+                } else {
+                    tituloPeca.innerText = "Pistão Único (Injeção e Válvulas)";
+                    descricaoPeca.innerText = "Observe o bico injetor em movimento pulverizando combustível sob alta pressão. As peças superiores com molas de cabeçote são as válvulas: elas abrem sincronizadamente para a entrada de ar (admissão) e liberação dos gases (escape).";
+                }
+                btnInfo.style.backgroundColor = "#e54b5e"; // BOTAO ATIVO
+            } else {
+                // VOLTA O TEXTO NORMAL
+                if (isV8Active) {
+                    tituloPeca.innerText = "Pistão - Motor V8";
+                    descricaoPeca.innerText = "Visualize o funcionamento interno dos cilindros, do pistão e do virabrequim de um motor V8.";
+                } else {
+                    tituloPeca.innerText = "Pistão Único";
+                    descricaoPeca.innerText = "Visualize o ciclo de funcionamento e a câmara de combustão de um pistão individual.";
+                }
+                btnInfo.style.backgroundColor = ""; // COR NORMAL
+            }
+        });
+    </script>
+</body>
+</html
